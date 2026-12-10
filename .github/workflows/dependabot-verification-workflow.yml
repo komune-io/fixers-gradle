@@ -5,13 +5,16 @@ name: Dependabot Verification Metadata
 # artifacts whose signing key is not yet trusted don't fail verification. Bumps
 # signed by an already-trusted key produce no delta and no commit.
 #
-# The CALLER must use the pull_request_target trigger and grant permissions —
-# Dependabot-triggered pull_request runs receive a read-only GITHUB_TOKEN, so a
-# writable event is required to push the regenerated metadata. Minimal caller:
+# The CALLER must use the pull_request trigger and grant the permissions below
+# explicitly: Dependabot-triggered pull_request runs get a read-only GITHUB_TOKEN
+# by default, and the workflow-level permissions key is what raises it so the
+# regenerated metadata can be pushed. (pull_request_target, used until 0.50.0, is
+# blocked by default in public repositories since 2026-12-02 and ends in
+# startup_failure.) Minimal caller:
 #
 #   name: Dependabot Verification Metadata
 #   on:
-#     pull_request_target:
+#     pull_request:
 #       types: [opened, synchronize]
 #   concurrency:
 #     group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -35,9 +38,10 @@ name: Dependabot Verification Metadata
 # Codacy's semgrep twin of the rule may need its own nosemgrep marker if the
 # caller repo runs it.
 #
-# Safety model (why pull_request_target is acceptable here):
+# Safety model:
 #   - the job is gated to actor == dependabot[bot] and same-repo head branches,
-#     so the built code is a Dependabot-authored manifest bump, never a fork's;
+#     so the built code is a Dependabot-authored manifest bump, never a fork's
+#     (fork pull_request runs never get a writable token anyway);
 #   - the only mutation is a metadata/keyring commit, reviewable in the PR diff.
 # Trust caveat: the regen pins what the repositories serve at PR time
 # (trust-on-first-use, same model as the original generation).
@@ -47,10 +51,12 @@ name: Dependabot Verification Metadata
 #     PR context; Sonar then reports against the default branch) can produce a
 #     correct fresh run. The push therefore uses the optional push-token secret
 #     (a fine-grained PAT with contents:write): a PAT push triggers a normal
-#     pull_request run with full PR context. The synchronize event also re-fires
-#     this workflow, which finds zero delta and no-ops — no loop. Without the
-#     secret, the push falls back to GITHUB_TOKEN and the PR comment tells the
-#     reviewer to add any label — dev.yml listens to `labeled`, and a human
+#     pull_request run with full PR context. Secrets of a Dependabot-triggered
+#     pull_request run come from the repository's *Dependabot* secrets, so the
+#     PAT must be stored there. The synchronize event also re-fires this
+#     workflow; its actor is then the PAT owner, so the job is skipped — no
+#     loop. Without the secret, the push falls back to GITHUB_TOKEN and the PR
+#     comment tells the reviewer to add any label — dev.yml listens to `labeled`, and a human
 #     label event triggers a genuine fresh pull_request run;
 #   - after this pushes, Dependabot refuses `@dependabot rebase`; use
 #     `@dependabot recreate`.
