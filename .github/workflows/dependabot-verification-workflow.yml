@@ -56,8 +56,9 @@ name: Dependabot Verification Metadata
 #     PAT must be stored there. The synchronize event also re-fires this
 #     workflow; its actor is then the PAT owner, so the job is skipped — no
 #     loop. Without the secret, the push falls back to GITHUB_TOKEN and the PR
-#     comment tells the reviewer to add any label — dev.yml listens to `labeled`, and a human
-#     label event triggers a genuine fresh pull_request run;
+#     comment tells the reviewer to add any label — dev.yml listens to
+#     `labeled`, and a human label event triggers a genuine fresh pull_request
+#     run;
 #   - after this pushes, Dependabot refuses `@dependabot rebase`; use
 #     `@dependabot recreate`.
 
