@@ -1,5 +1,5 @@
 [versions]
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 kotlin = "2.4.21"
 sonarQube = "7.6.0.18749"
 npmPublish = "3.7.0"
