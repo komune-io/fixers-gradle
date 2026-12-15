@@ -5,12 +5,6 @@ import kotlin.js.JsExport
 typealias ObjectId = String
 typealias ObjectName = String
 
-@JsExport
-interface ObjectModelDTO {
-    val id: ObjectId
-    val name: ObjectName
-}
-
 /** Strings only: its JSON and the Kotlin object differ by the marker and the data-class members alone. */
 @JsExport
 data class ObjectModel(
