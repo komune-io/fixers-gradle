@@ -390,6 +390,30 @@ class TsGenCheckTest {
         }
 
         @Test
+        fun `should accept declarations the emitter only reordered`() {
+            val project = generate()
+            val receive = "export declare function receive(): string;\n"
+            val send = "export declare function send(): string;\n"
+            emit("pkg/kotlin/pkg.d.mts", receive + send)
+            project.run("tsGen")
+            emit("pkg/kotlin/pkg.d.mts", send + receive)
+
+            project.run("checkTsGen")
+        }
+
+        @Test
+        fun `should name declarations that differ beyond their order`() {
+            val project = generate()
+            val receive = "export declare function receive(): string;\n"
+            emit("pkg/kotlin/pkg.d.mts", receive + "export declare function send(): string;\n")
+            project.run("tsGen")
+            emit("pkg/kotlin/pkg.d.mts", "export declare function send(): number;\n" + receive)
+
+            assertThatThrownBy { project.run("checkTsGen") }
+                .hasMessageContaining("pkg/kotlin/pkg.d.mts differs from the Kotlin/JS output")
+        }
+
+        @Test
         fun `should name a declaration made twice`() {
             emit(
                 "pkg/kotlin/pkg.d.mts",
@@ -731,6 +755,89 @@ class TsGenCheckTest {
             cleanProjectDir(file.parent, formerOutput)
 
             assertThat(file.readText()).isEqualTo("export declare function names(): KtList<string>;\n")
+        }
+    }
+
+    @Nested
+    inner class CanonicalDmts {
+
+        private val channel = """
+            |/** Sends and receives. */
+            |export declare class Channel {
+            |    constructor();
+            |    send(value: string): void;
+            |}
+            |export declare namespace Channel {
+            |    /** @deprecated */
+            |    namespace ${'$'}metadata${'$'} {
+            |        const constructor: abstract new () => Channel;
+            |    }
+            |}
+            """.trimMargin()
+        private val names = "/** @deprecated  */\nexport declare function names(): KtList<string>;"
+        private val header = """
+            |// A map holds the entries it has.
+            |type JsonMap<K extends string | number, V> =
+            |    string extends K ? Record<string, V> : { [P in K]?: V };
+            |type JsonOptional<T> = {
+            |    [P in keyof T]-?: null extends T[P] ? P : never
+            |}[keyof T];
+            |type Nullable<T> = T | null | undefined
+            """.trimMargin()
+        private val file = "$header\n$channel\n$names\n"
+
+        @Test
+        fun `should not depend on the order of the top-level declarations`() {
+            val reordered = "$names\n${channel.substringAfter("}\n")}\n${channel.substringBefore("}\n")}}\n$header\n"
+
+            assertThat(canonicalDmts(reordered)).isEqualTo(canonicalDmts(file))
+        }
+
+        @Test
+        fun `should keep a comment with the declaration below it`() {
+            val classDoc = "/** Sends and receives. */"
+            val functionDoc = "/** @deprecated  */"
+            val swapped = file.replace(classDoc, functionDoc)
+                .replace("$functionDoc\nexport declare function", "$classDoc\nexport declare function")
+
+            assertThat(canonicalDmts(swapped)).isNotEqualTo(canonicalDmts(file))
+        }
+
+        @Test
+        fun `should tell a changed comment`() {
+            val changed = file.replace("/** Sends and receives. */", "/** Sends. */")
+
+            assertThat(canonicalDmts(changed)).isNotEqualTo(canonicalDmts(file))
+        }
+
+        @Test
+        fun `should tell a changed declaration`() {
+            val changed = file.replace("send(value: string)", "send(value: number)")
+
+            assertThat(canonicalDmts(changed)).isNotEqualTo(canonicalDmts(file))
+        }
+
+        @Test
+        fun `should not sort the members of a declaration`() {
+            val members = "    constructor();\n    send(value: string): void;"
+            val changed = file.replace(members, members.lines().reversed().joinToString("\n"))
+
+            assertThat(canonicalDmts(changed)).isNotEqualTo(canonicalDmts(file))
+        }
+
+        @Test
+        fun `should tell a member moved to another declaration`() {
+            val send = "    send(value: string): void;\n"
+            val namespace = "export declare namespace Channel {\n"
+            val moved = file.replace(send, "").replace(namespace, namespace + send)
+
+            assertThat(canonicalDmts(moved)).isNotEqualTo(canonicalDmts(file))
+        }
+
+        @Test
+        fun `should tell a declaration missing or made twice`() {
+            assertThat(canonicalDmts(file.replace("$names\n", ""))).isNotEqualTo(canonicalDmts(file))
+            assertThat(canonicalDmts("$file$names\n")).isNotEqualTo(canonicalDmts(file))
         }
     }
 }

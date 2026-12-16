@@ -106,8 +106,14 @@ internal fun Project.registerTsGenCheck(
 internal val packageVersion = Regex("""^  "version": "[^"]*"""", RegexOption.MULTILINE)
 
 // Only [Kt2TsFiles.ALL] writes a module.
-private fun File.comparable(): String =
-    readText().let { text -> if (name.endsWith(".mjs")) canonicalMjs(text) else text }
+private fun File.comparable(): String {
+    val text = readText()
+    return when {
+        name.endsWith(".mjs") -> canonicalMjs(text)
+        name.endsWith(".d.mts") -> canonicalDmts(text)
+        else -> text
+    }
+}
 
 /** Every file of a package, by relative path, without the dependencies linked under node_modules. */
 internal fun File.packageFiles(): Map<String, File> =
@@ -208,53 +214,3 @@ internal fun duplicatedDeclarations(fresh: File): List<String> =
                     "; TypeScript merges them into one, or rejects the pair."
             }
     }
-
-private val metadataInterfaces = Regex("""\[([A-Za-z_$][A-Za-z0-9_$]*(?:, [A-Za-z_$][A-Za-z0-9_$]*)+)\]""")
-private val reorderedRegions = setOf("//region block: pre-declaration", "//region block: post-declaration")
-
-/**
- * The Kotlin/JS emitter (2.4) reorders the top-level declarations and the interface lists of
- * `initMetadataFor*` between two compilations of one source. The canonical form sorts both,
- * outside the regions and in the pre- and post-declaration ones; elsewhere a reorder is a change.
- */
-internal fun canonicalMjs(text: String): String {
-    data class Block(val isSorted: Boolean) {
-        val declarations = mutableListOf<StringBuilder>()
-    }
-    val blocks = mutableListOf(Block(isSorted = true))
-    text.lineSequence().forEach { line ->
-        val declarations = blocks.last().declarations
-        when {
-            line.startsWith("//region") -> {
-                blocks.add(Block(isSorted = false).apply { declarations.add(StringBuilder(line)) })
-                blocks.add(Block(isSorted = line in reorderedRegions))
-            }
-            line.startsWith("//endregion") -> {
-                blocks.add(Block(isSorted = false).apply { declarations.add(StringBuilder(line)) })
-                blocks.add(Block(isSorted = true))
-            }
-            declarations.isEmpty() || line.isNotEmpty() && !line[0].isWhitespace() && line[0] !in "})]" -> {
-                declarations.add(StringBuilder(line))
-            }
-            else -> {
-                declarations.last().append('\n').append(line)
-            }
-        }
-    }
-    return blocks.joinToString("\n") { block ->
-        val declarations = block.declarations.map { it.toString() }
-        if (!block.isSorted) {
-            declarations.joinToString("\n")
-        } else {
-            declarations.map { declaration ->
-                if (!declaration.startsWith("initMetadataFor")) {
-                    declaration
-                } else {
-                    metadataInterfaces.replace(declaration) { match ->
-                        "[" + match.groupValues[1].split(", ").sorted().joinToString(", ") + "]"
-                    }
-                }
-            }.sorted().joinToString("\n")
-        }
-    }
-}
