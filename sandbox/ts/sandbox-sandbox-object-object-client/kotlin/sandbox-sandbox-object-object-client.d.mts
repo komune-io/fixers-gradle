@@ -80,64 +80,6 @@ export declare interface KtMap<K, out V> {
 export declare namespace KtMap {
     function fromJsMap<K, V>(map: ReadonlyMap<K, V>): KtMap<K, V>;
 }
-export declare abstract class Shape {
-    private constructor();
-    static get ROUND(): Shape & {
-        get name(): "ROUND";
-        get ordinal(): 0;
-    };
-    static get SQUARE(): Shape & {
-        get name(): "SQUARE";
-        get ordinal(): 1;
-    };
-    static values(): [typeof Shape.ROUND, typeof Shape.SQUARE];
-    static valueOf(value: string): Shape;
-    get name(): "ROUND" | "SQUARE";
-    get ordinal(): 0 | 1;
-}
-export declare namespace Shape {
-    /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
-    namespace $metadata$ {
-        const constructor: abstract new () => Shape;
-    }
-}
-export declare abstract class Level {
-    private constructor();
-    static get LOW(): Level & {
-        get name(): "LOW";
-        get ordinal(): 0;
-    };
-    static get HIGH(): Level & {
-        get name(): "HIGH";
-        get ordinal(): 1;
-    };
-    static values(): [typeof Level.LOW, typeof Level.HIGH];
-    static valueOf(value: string): Level;
-    get name(): "LOW" | "HIGH";
-    get ordinal(): 0 | 1;
-    get weight(): number;
-    heavierThan(other: Level): boolean;
-}
-export declare namespace Level {
-    /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
-    namespace $metadata$ {
-        const constructor: abstract new () => Level;
-    }
-}
-export declare interface FamilyDTO {
-    readonly tags: KtList<string>;
-    readonly owners: KtSet<string>;
-    readonly counts: KtMap<string, KtList<bigint>>;
-    readonly byShape: KtMap<Shape, number>;
-    readonly total: bigint;
-    readonly shape: Shape;
-    readonly level: Level;
-    readonly createdAt: KtOpaque<"Instant">;
-    readonly note: Nullable<string>;
-    readonly __doNotUseOrImplementIt: {
-        readonly "io.komune.gradle.sandbox.domain.family.FamilyDTO": unique symbol;
-    };
-}
 export declare class Family implements FamilyDTO {
     constructor(tags: KtList<string>, owners: KtSet<string>, counts: KtMap<string, KtList<bigint>>, byShape: KtMap<Shape, number>, total: bigint, shape: Shape, level: Level, createdAt: KtOpaque<"Instant">, note: Nullable<string>);
     get tags(): KtList<string>;
@@ -175,6 +117,51 @@ export declare namespace Family {
 }
 export declare function describeFamily(family: FamilyDTO): string;
 export declare function sampleFamily(): Family;
+export declare function familyPage(): Page<Family>;
+export declare interface FamilyDTO {
+    readonly tags: KtList<string>;
+    readonly owners: KtSet<string>;
+    readonly counts: KtMap<string, KtList<bigint>>;
+    readonly byShape: KtMap<Shape, number>;
+    readonly total: bigint;
+    readonly shape: Shape;
+    readonly level: Level;
+    readonly createdAt: KtOpaque<"Instant">;
+    readonly note: Nullable<string>;
+    readonly __doNotUseOrImplementIt: {
+        readonly "io.komune.gradle.sandbox.domain.family.FamilyDTO": unique symbol;
+    };
+}
+export declare abstract class Level {
+    private constructor();
+    static get LOW(): Level & {
+        get name(): "LOW";
+        get ordinal(): 0;
+    };
+    static get HIGH(): Level & {
+        get name(): "HIGH";
+        get ordinal(): 1;
+    };
+    static values(): [typeof Level.LOW, typeof Level.HIGH];
+    static valueOf(value: string): Level;
+    get name(): "LOW" | "HIGH";
+    get ordinal(): 0 | 1;
+    get weight(): number;
+    heavierThan(other: Level): boolean;
+}
+export declare namespace Level {
+    /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
+    namespace $metadata$ {
+        const constructor: abstract new () => Level;
+    }
+}
+export declare interface Node {
+    readonly name: string;
+    readonly children: KtList<Node>;
+    readonly __doNotUseOrImplementIt: {
+        readonly "io.komune.gradle.sandbox.domain.family.Node": unique symbol;
+    };
+}
 export declare class Page<T> {
     constructor(total: number, items: KtList<T>);
     get total(): number;
@@ -190,20 +177,26 @@ export declare namespace Page {
         const constructor: abstract new <T>() => Page<T>;
     }
 }
-export declare function familyPage(): Page<Family>;
-export declare interface Node {
-    readonly name: string;
-    readonly children: KtList<Node>;
-    readonly __doNotUseOrImplementIt: {
-        readonly "io.komune.gradle.sandbox.domain.family.Node": unique symbol;
+export declare abstract class Shape {
+    private constructor();
+    static get ROUND(): Shape & {
+        get name(): "ROUND";
+        get ordinal(): 0;
     };
+    static get SQUARE(): Shape & {
+        get name(): "SQUARE";
+        get ordinal(): 1;
+    };
+    static values(): [typeof Shape.ROUND, typeof Shape.SQUARE];
+    static valueOf(value: string): Shape;
+    get name(): "ROUND" | "SQUARE";
+    get ordinal(): 0 | 1;
 }
-export declare interface ObjectModelDTO {
-    readonly id: string;
-    readonly name: string;
-    readonly __doNotUseOrImplementIt: {
-        readonly "io.komune.gradle.sandbox.domain.model.ObjectModelDTO": unique symbol;
-    };
+export declare namespace Shape {
+    /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
+    namespace $metadata$ {
+        const constructor: abstract new () => Shape;
+    }
 }
 export declare class ObjectModel implements ObjectModelDTO {
     constructor(id: string, name: string);
@@ -222,4 +215,11 @@ export declare namespace ObjectModel {
     }
 }
 export declare function sampleObjectModel(): ObjectModel;
+export declare interface ObjectModelDTO {
+    readonly id: string;
+    readonly name: string;
+    readonly __doNotUseOrImplementIt: {
+        readonly "io.komune.gradle.sandbox.domain.model.ObjectModelDTO": unique symbol;
+    };
+}
 export declare function countTags(family: FamilyDTO): number;
