@@ -834,6 +834,50 @@ class TsGenCheckTest {
             assertThat(canonicalDmts(moved)).isNotEqualTo(canonicalDmts(file))
         }
 
+        private fun twoClasses(memberOfA: String, memberOfB: String, docOfMember: String) = """
+            |export declare class A {
+            |$docOfMember
+            |    $memberOfA
+            |}
+            |export declare class B {
+            |$docOfMember
+            |    $memberOfB
+            |}
+            |""".trimMargin()
+
+        @Test
+        fun `should tell members swapped between classes whose documentation holds a line at column 0`() {
+            val doc = "    /**\n     * First line\nsecond line\n     */"
+            val before = twoClasses("get a(): string;", "get b(): string;", doc)
+            val swapped = twoClasses("get b(): string;", "get a(): string;", doc)
+
+            assertThat(canonicalDmts(swapped)).isNotEqualTo(canonicalDmts(before))
+        }
+
+        @Test
+        fun `should tell members swapped between classes whose body holds a blank line`() {
+            val before = twoClasses("get a(): string;", "get b(): string;", "    constructor();\n")
+            val swapped = twoClasses("get b(): string;", "get a(): string;", "    constructor();\n")
+
+            assertThat(canonicalDmts(swapped)).isNotEqualTo(canonicalDmts(before))
+        }
+
+        @Test
+        fun `should keep a class whose documentation holds a line at column 0 whole when reordered`() {
+            val documented = "/**\n * Sends.\nsecond line\n */\nexport declare class C {\n    /**\n     * x\ny\n     */\n\n    get c(): string;\n}"
+
+            assertThat(canonicalDmts("$documented\n$names\n")).isEqualTo(canonicalDmts("$names\n$documented\n"))
+        }
+
+        @Test
+        fun `should not read a bracket in a string literal type or a comment`() {
+            val literal = "export declare function open(): \"{\" | '[' | `(${'$'}{string}`; // {"
+            val comment = "export declare function close(): string; /* { */"
+
+            assertThat(canonicalDmts("$literal\n$comment\n$names\n"))
+                .isEqualTo(canonicalDmts("$names\n$comment\n$literal\n"))
+        }
+
         @Test
         fun `should tell a declaration missing or made twice`() {
             assertThat(canonicalDmts(file.replace("$names\n", ""))).isNotEqualTo(canonicalDmts(file))

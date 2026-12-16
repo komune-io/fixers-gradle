@@ -59,23 +59,79 @@ private fun String.isComment(): Boolean = startsWith("//") || startsWith("/*")
  * The Kotlin/JS emitter (2.4) writes the top-level declarations of a `.d.mts` in an order that
  * varies between two compilations of one source: it follows the order the source files reach the
  * compiler, which two CI runners need not share. The canonical form sorts them, each with the
- * comments written above it and the lines of its body: a declaration starts at a line that begins
- * at column 0 and does not close a block, and a blank line is one of its own. Inside a declaration,
- * a class's members or a namespace's, nothing is sorted: they come from one source file, in its order.
+ * comments written above it and the lines of its body. A declaration starts at a line that begins
+ * at column 0, outside any comment, bracket or template literal, and does not close a block; a
+ * blank line there is one of its own. Inside a declaration, a class's members or a namespace's,
+ * nothing is sorted: they come from one source file, in its order.
  */
 internal fun canonicalDmts(text: String): String {
     val declarations = mutableListOf<StringBuilder>()
+    val nesting = DmtsNesting()
     var commentOnly = false
     text.lineSequence().forEach { line ->
+        val atTopLevel = nesting.isTopLevel
         val atColumnZero = line.isNotEmpty() && !line[0].isWhitespace() && line[0] !in "})]"
-        val startsDeclaration = line.isEmpty() || atColumnZero && !commentOnly
+        val startsDeclaration = atTopLevel && (line.isEmpty() || atColumnZero && !commentOnly)
         if (declarations.isEmpty() || startsDeclaration) {
             declarations.add(StringBuilder(line))
             commentOnly = line.isComment()
         } else {
             declarations.last().append('\n').append(line)
-            if (atColumnZero && !line.isComment()) commentOnly = false
+            if (atTopLevel && atColumnZero && !line.isComment()) commentOnly = false
         }
+        nesting.read(line)
     }
     return declarations.map { it.toString() }.sorted().joinToString("\n")
+}
+
+/**
+ * Where a `.d.mts` stands between two lines: inside a block comment, a template literal type, or
+ * brackets, which a line comment or a string literal type does not open or close.
+ */
+private class DmtsNesting {
+    private var depth = 0
+    private var inComment = false
+    private var inTemplate = false
+
+    val isTopLevel: Boolean get() = depth == 0 && !inComment && !inTemplate
+
+    fun read(line: String) {
+        var index = 0
+        while (index < line.length) index = next(line, index)
+    }
+
+    // The index after the token that starts at [index].
+    private fun next(line: String, index: Int): Int = when {
+        inComment -> endOf(line.indexOf("*/", index), 2) { inComment = false } ?: line.length
+        inTemplate -> endOf(line.closingQuote(index, '`'), 1) { inTemplate = false } ?: line.length
+        else -> nextOutsideLiterals(line, index)
+    }
+
+    // The index after the token that starts at [index], outside a block comment and a template literal.
+    private fun nextOutsideLiterals(line: String, index: Int): Int = when {
+        line.startsWith("//", index) -> line.length
+        line.startsWith("/*", index) -> (index + 2).also { inComment = true }
+        line[index] == '`' -> (index + 1).also { inTemplate = true }
+        line[index] in "\"'" -> endOf(line.closingQuote(index + 1, line[index]), 1) {} ?: line.length
+        line[index] in "{[(" -> (index + 1).also { depth++ }
+        line[index] in "}])" -> (index + 1).also { depth = maxOf(0, depth - 1) }
+        else -> index + 1
+    }
+
+    // Past a closing token of [length] found at [found], having run [close]; null when none was found.
+    private inline fun endOf(found: Int, length: Int, close: () -> Unit): Int? =
+        if (found < 0) null else (found + length).also { close() }
+
+    // The index of the first unescaped [quote] at or after [from], or -1.
+    private fun String.closingQuote(from: Int, quote: Char): Int {
+        var index = from
+        while (index < length) {
+            when (this[index]) {
+                quote -> return index
+                '\\' -> index += 2
+                else -> index++
+            }
+        }
+        return -1
+    }
 }
