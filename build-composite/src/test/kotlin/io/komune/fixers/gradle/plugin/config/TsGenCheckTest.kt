@@ -110,6 +110,27 @@ class TsGenCheckTest {
         }
 
         @Test
+        fun `tsGen should drop the types entry of a package that exports nothing`() {
+            // Kotlin/JS 2.5 writes no declarations for a module that exports nothing, and still names them.
+            emitPackage()
+            val types = "\"types\": \"kotlin/pkg.d.mts\",\n  "
+            emit("pkg/package.json", packageJson.replace("\"version\"", "$types\"version\""))
+            emit(
+                "empty/package.json",
+                packageJson.replace("\"pkg\"", "\"empty\"")
+                    .replace("\"version\"", "\"types\": \"kotlin/empty.d.mts\",\n  \"version\""),
+            )
+            emit("empty/kotlin/empty.mjs", "export {};\n")
+
+            project().run("tsGen")
+
+            assertThat(committed("pkg/package.json").readText()).contains(types)
+            assertThat(committed("empty/package.json").readText())
+                .contains("\"name\": \"empty\"")
+                .doesNotContain("\"types\"")
+        }
+
+        @Test
         fun `tsGen should write every file at the contract version with ALL`() {
             emitPackage()
 

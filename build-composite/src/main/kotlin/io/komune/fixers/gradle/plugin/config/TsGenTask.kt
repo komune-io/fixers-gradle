@@ -72,7 +72,9 @@ private fun Kt2TsFiles.writes(path: String): Boolean = when (this) {
 /**
  * Makes this directory the contract `tsGen` writes from the Kotlin/JS output under [source]: the
  * files [committed] keeps, cleaned by [rules], each `package.json` at [Kt2TsFiles.CONTRACT_VERSION],
- * and without its `main` entry under [Kt2TsFiles.DECLARATIONS]: they ship no module for it to name.
+ * without its `main` entry under [Kt2TsFiles.DECLARATIONS]: they ship no module for it to name, and
+ * without a `types` entry that names no file of its package: since 2.5, Kotlin/JS writes no
+ * declarations for a module that exports nothing, but still names them.
  * Fails when one of the [additional] rules, the build's own, changes no file of the contract.
  */
 internal fun File.writeContract(
@@ -105,11 +107,18 @@ internal fun File.writeContract(
         } else {
             versioned
         }
-        file.writeText(written)
+        file.writeText(written.withoutMissingTypes(file.parentFile))
     }
 }
 
 private val packageMain = Regex("""^  "main": "[^"]*",\n""", RegexOption.MULTILINE)
+private val packageTypes = Regex("""^  "types": "([^"]*)",\n""", RegexOption.MULTILINE)
+
+// This `package.json` without its `types` entry when [packageDir] holds no such file.
+private fun String.withoutMissingTypes(packageDir: File): String =
+    packageTypes.replace(this) { types ->
+        if (packageDir.resolve(types.groupValues[1]).isFile) types.value else ""
+    }
 
 // Each NPM package is cleaned alone, so a rule may rightly change none of one package's files;
 // `tsGen` and `checkTsGen`, which see every package, refuse a rule that changes nothing.
