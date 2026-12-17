@@ -171,6 +171,7 @@ private fun File.cleanFile(suffix: String, changes: List<Pair<Regex, String>>): 
     val isDeclarations = suffix == DMTS
     val newContent = if (isDeclarations) cleaned.withUnknownForAny() else cleaned
     if (isDeclarations) {
+        checkBuiltInRulesApplied(cleaned)
         checkDeclarationsCleaned(newContent)
     }
     if (newContent != content) {
@@ -199,6 +200,23 @@ private fun String.withUnknownForAny(): String {
     return ANY.replace(this) { match -> if (comments.any { match.range.first in it }) match.value else "unknown" }
 }
 private val COMMENT = Regex("""/\*[\s\S]*?\*/""")
+
+// Fails when the built-in rules left some of the emitter's text they exist for, which [cleaned]
+// holds once they ran: the emitter changed its form, and the rule matches it no more. Like a
+// build's own rule that changes nothing, which `tsGen` refuses, the rule is dead; this one would
+// otherwise let the type through as `unknown`, or `KtSingleton` fail TypeScript (TS2509).
+private fun File.checkBuiltInRulesApplied(cleaned: String) {
+    val left = cleaned.lineSequence().withIndex()
+        .filter { (_, line) -> BUILT_IN_TARGETS.any { it.containsMatchIn(line) } }
+        .map { (index, line) -> "$path:${index + 1}: ${line.trim()}" }
+        .toList()
+    if (left.isNotEmpty()) {
+        throw GradleException(
+            "The Kotlin/JS emitter wrote what a built-in kt2Ts rule exists for in a form the rule no " +
+                "longer matches; fixers must follow the emitter:\n" + left.joinToString("\n")
+        )
+    }
+}
 
 // Fails when a type is left `any`, which lets every value through. Every task that cleans
 // declarations runs it: `tsGen`, `checkTsGen`, and `npmTsGen` before an NPM publication.
@@ -230,6 +248,13 @@ private fun dmtsCleaning(): List<Pair<Regex, String>> = listOf(
     Regex("""any/\* (Instant|LocalDate) \*/""") to "KtOpaque<\"$1\">",
     // A companion `extends KtSingleton<…>()`, and TypeScript extends an object type only (TS2509).
     Regex("""(declare function KtSingleton<T>\(\): T & \(abstract new\(\) => )any\)""") to "$1object)",
+)
+
+// The emitter's text each rule above rewrites, matched loosely (spacing, `any` or another type):
+// once the rules ran, none is left, unless the emitter changed its form under a rule.
+private val BUILT_IN_TARGETS = listOf(
+    Regex("""/\*\s*(Nullable<\s*)?(Instant|LocalDate)\s*>?\s*\*/"""),
+    Regex("""\bfunction KtSingleton\b[^\n]*=>\s*any\b"""),
 )
 
 /**
