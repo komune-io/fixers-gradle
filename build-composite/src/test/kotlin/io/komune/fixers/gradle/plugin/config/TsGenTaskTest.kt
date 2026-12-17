@@ -456,5 +456,21 @@ class TsGenTaskTest {
                 .hasMessageContaining("left.d.mts:$line")
                 .hasMessageContaining("any/* Foo.Companion */")
         }
+
+        @Test
+        fun `should fail on a suspend function the export left as any, the comment spaced`() {
+            // Kotlin/JS 2.4.21 and 2.5.0 write a suspend function type so: a space before the comment.
+            val file = File(dir, "suspend.d.mts")
+            file.writeText(
+                "export declare class Handler {\n" +
+                    "    constructor(asyncFn: any /*Suspend functions are not supported*/);\n}\n"
+            )
+            val cleaning = Kt2Ts(ProjectBuilder.builder().buildFixersRoot()).buildCleaningRegex()
+
+            assertThatThrownBy { cleanProjectDir(dir.absolutePath, cleaning) }
+                .isInstanceOf(GradleException::class.java)
+                .hasMessageContaining("suspend.d.mts:${JSON_DECLARATIONS.lines().size + 1}")
+                .hasMessageContaining("asyncFn: any /*Suspend functions are not supported*/")
+        }
     }
 }

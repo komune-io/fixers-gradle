@@ -189,8 +189,9 @@ private const val TYPE_POSITION = """(?<=(?:[:<,|&(]|=>|\bextends)\s?)\bany\b(?!
 private val UNTYPED = Regex(TYPE_POSITION)
 
 // A Kotlin `Any`, or a type the emitter types `any` (KtSingleton, a ktor hook), outside a comment
-// and a string literal type: what the export cannot express is followed by its Kotlin name.
-private val ANY = Regex("""$TYPE_POSITION(?!/\*)""")
+// and a string literal type: what the export cannot express is followed by a comment, its Kotlin
+// name (`any/* Flow<string> */`) or why (`any /*Suspend functions are not supported*/`).
+private val ANY = Regex("""$TYPE_POSITION(?![ \t]*/\*)""")
 
 // `any` lets every value through: a Kotlin `Any` is typed `unknown`, which TypeScript makes callers narrow.
 private fun String.withUnknownForAny(): String {
