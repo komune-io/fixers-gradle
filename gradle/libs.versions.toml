@@ -24,6 +24,16 @@ bouncycastle = "1.86"
 # Ktor bump.
 npm-ws = "8.23.0"
 npm-ajv = "8.20.0"
+# Forced under mocha only (**/mocha/<name>; no package.json rewrite): KGP 2.5 runs the JS tests with
+# mocha 11.8.0, whose ranges hold only vulnerable majors: glob ^10 (GHSA-c6wh-w8c3-cv3g,
+# GHSA-3g3m-2fjr-6pw4), minimatch ^9 (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249), diff ^7
+# (GHSA-73rr-hh4g-fpgx), serialize-javascript ^6 (GHSA-5c6j-r48x-rmvq, GHSA-qj8w-gfj5-8c6v,
+# GHSA-m5mm-p8h7-m29v). mocha 12 still asks for vulnerable glob ^13 and minimatch ^10: remove a pin
+# only once the lock, regenerated without it, passes the advisory check.
+npm-mocha-glob = "14.0.9"
+npm-mocha-minimatch = "11.0.15"
+npm-mocha-diff = "8.0.4"
+npm-mocha-serialize-javascript = "7.1.5"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
