@@ -53,15 +53,6 @@ type JsonObject<T> =
     & { readonly [P in "__doNotUseOrImplementIt" | Exclude<"equals" | "hashCode", JsonFields<T>>]?: never };
 type Nullable<T> = T | null | undefined
 declare function KtSingleton<T>(): T & (abstract new() => object);
-export declare interface KtSet<out E> /* extends Collection<E> */ {
-    asJsReadonlySetView(): ReadonlySet<E>;
-    readonly __doNotUseOrImplementIt: {
-        readonly "kotlin.collections.KtSet": unique symbol;
-    };
-}
-export declare namespace KtSet {
-    function fromJsSet<E>(set: ReadonlySet<E>): KtSet<E>;
-}
 export declare interface KtList<out E> /* extends Collection<E> */ {
     asJsReadonlyArrayView(): ReadonlyArray<E>;
     readonly __doNotUseOrImplementIt: {
@@ -70,6 +61,15 @@ export declare interface KtList<out E> /* extends Collection<E> */ {
 }
 export declare namespace KtList {
     function fromJsArray<E>(array: ReadonlyArray<E>): KtList<E>;
+}
+export declare interface KtSet<out E> /* extends Collection<E> */ {
+    asJsReadonlySetView(): ReadonlySet<E>;
+    readonly __doNotUseOrImplementIt: {
+        readonly "kotlin.collections.KtSet": unique symbol;
+    };
+}
+export declare namespace KtSet {
+    function fromJsSet<E>(set: ReadonlySet<E>): KtSet<E>;
 }
 export declare interface KtMap<K, out V> {
     asJsReadonlyMapView(): ReadonlyMap<K, V>;
@@ -80,8 +80,15 @@ export declare interface KtMap<K, out V> {
 export declare namespace KtMap {
     function fromJsMap<K, V>(map: ReadonlyMap<K, V>): KtMap<K, V>;
 }
+export declare function describeFamily(family: FamilyDTO): string;
+export declare function sampleFamily(): Family;
+export declare function familyPage(): Page<Family>;
 export declare class Family implements FamilyDTO {
     constructor(tags: KtList<string>, owners: KtSet<string>, counts: KtMap<string, KtList<bigint>>, byShape: KtMap<Shape, number>, total: bigint, shape: Shape, level: Level, createdAt: KtOpaque<"Instant">, note: Nullable<string>);
+    copy(tags?: KtList<string>, owners?: KtSet<string>, counts?: KtMap<string, KtList<bigint>>, byShape?: KtMap<Shape, number>, total?: bigint, shape?: Shape, level?: Level, createdAt?: KtOpaque<"Instant">, note?: Nullable<string>): Family;
+    equals(other: Nullable<unknown>): boolean;
+    hashCode(): number;
+    toString(): string;
     get tags(): KtList<string>;
     get owners(): KtSet<string>;
     get counts(): KtMap<string, KtList<bigint>>;
@@ -91,10 +98,6 @@ export declare class Family implements FamilyDTO {
     get level(): Level;
     get createdAt(): KtOpaque<"Instant">;
     get note(): Nullable<string>;
-    copy(tags?: KtList<string>, owners?: KtSet<string>, counts?: KtMap<string, KtList<bigint>>, byShape?: KtMap<Shape, number>, total?: bigint, shape?: Shape, level?: Level, createdAt?: KtOpaque<"Instant">, note?: Nullable<string>): Family;
-    toString(): string;
-    hashCode(): number;
-    equals(other: Nullable<unknown>): boolean;
     readonly __doNotUseOrImplementIt: FamilyDTO["__doNotUseOrImplementIt"];
 }
 export declare namespace Family {
@@ -115,9 +118,23 @@ export declare namespace Family {
         }
     }
 }
-export declare function describeFamily(family: FamilyDTO): string;
-export declare function sampleFamily(): Family;
-export declare function familyPage(): Page<Family>;
+export declare function sampleObjectModel(): ObjectModel;
+export declare class ObjectModel implements ObjectModelDTO {
+    constructor(id: string, name: string);
+    copy(id?: string, name?: string): ObjectModel;
+    equals(other: Nullable<unknown>): boolean;
+    hashCode(): number;
+    toString(): string;
+    get id(): string;
+    get name(): string;
+    readonly __doNotUseOrImplementIt: ObjectModelDTO["__doNotUseOrImplementIt"];
+}
+export declare namespace ObjectModel {
+    /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
+    namespace $metadata$ {
+        const constructor: abstract new () => ObjectModel;
+    }
+}
 export declare interface FamilyDTO {
     readonly tags: KtList<string>;
     readonly owners: KtSet<string>;
@@ -146,8 +163,8 @@ export declare abstract class Level {
     static valueOf(value: string): Level;
     get name(): "LOW" | "HIGH";
     get ordinal(): 0 | 1;
-    get weight(): number;
     heavierThan(other: Level): boolean;
+    get weight(): number;
 }
 export declare namespace Level {
     /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
@@ -164,12 +181,12 @@ export declare interface Node {
 }
 export declare class Page<T> {
     constructor(total: number, items: KtList<T>);
+    copy(total?: number, items?: KtList<T>): Page<T>;
+    equals(other: Nullable<unknown>): boolean;
+    hashCode(): number;
+    toString(): string;
     get total(): number;
     get items(): KtList<T>;
-    copy(total?: number, items?: KtList<T>): Page<T>;
-    toString(): string;
-    hashCode(): number;
-    equals(other: Nullable<unknown>): boolean;
 }
 export declare namespace Page {
     /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
@@ -198,23 +215,6 @@ export declare namespace Shape {
         const constructor: abstract new () => Shape;
     }
 }
-export declare class ObjectModel implements ObjectModelDTO {
-    constructor(id: string, name: string);
-    get id(): string;
-    get name(): string;
-    copy(id?: string, name?: string): ObjectModel;
-    toString(): string;
-    hashCode(): number;
-    equals(other: Nullable<unknown>): boolean;
-    readonly __doNotUseOrImplementIt: ObjectModelDTO["__doNotUseOrImplementIt"];
-}
-export declare namespace ObjectModel {
-    /** @deprecated $metadata$ is used for internal purposes, please don't use it in your code, because it can be removed at any moment */
-    namespace $metadata$ {
-        const constructor: abstract new () => ObjectModel;
-    }
-}
-export declare function sampleObjectModel(): ObjectModel;
 export declare interface ObjectModelDTO {
     readonly id: string;
     readonly name: string;
