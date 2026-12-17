@@ -3,6 +3,7 @@ package io.komune.fixers.gradle.plugin.kotlin
 import io.komune.fixers.gradle.config.fixers
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.plugins.jvm.JvmTestSuite
 import org.gradle.api.provider.Provider
 import org.gradle.testing.base.TestingExtension
@@ -16,6 +17,9 @@ private val STRICT_ARGS = listOf("-Wextra", "-Xreport-all-warnings")
 private const val RETURN_VALUE_CHECKER = "-Xreturn-value-checker="
 private const val CHECK_RETURN_VALUES = "full"
 private const val IGNORE_RETURN_VALUES = "disable"
+
+// The `ReturnValueCheckerMode` of KGP 2.5's DSL that gives the compiler each value fixers sets.
+private val RETURN_VALUE_CHECKER_MODES = mapOf(CHECK_RETURN_VALUES to "Full", IGNORE_RETURN_VALUES to "Disabled")
 
 private val SILENCING_ARGS = Regex(
     """-nowarn|-Xsuppress-warning=.*|-Xsuppress-version-warnings|-Xsuppress-deprecated-jvm-target-warning|""" +
@@ -31,7 +35,8 @@ private val SILENCING_ARGS = Regex(
  * compilations of a build whose root sets `fixers.strictCompilation.returnValueCheckerInTests` to
  * false: they get `disable`, since `check` still reports the main functions `full` marks. A test
  * compilation is one named `test` or one of a JVM test suite; the kapt stubs follow their compilation.
- * A compile task given another value refuses to run.
+ * A compile task given another value refuses to run, as a compiler argument or through KGP's
+ * `returnValueCheckerMode` and `returnValueCheckerModeForTests`.
  */
 internal fun Project.compileStrictly(options: KotlinCommonCompilerOptions) {
     options.allWarningsAsErrors.set(true)
@@ -80,10 +85,16 @@ private fun Project.checkReturnValues() {
         compilation.compileTaskProvider.configure {
             val args = compilerOptions.freeCompilerArgs
             args.add(mode.map { value -> RETURN_VALUE_CHECKER + value })
+            val dslMode = returnValueCheckerModeDsl()
             val task = path
             doFirst {
                 val expected = RETURN_VALUE_CHECKER + mode.get()
-                val other = args.get().filter { arg -> arg.startsWith(RETURN_VALUE_CHECKER) && arg != expected }
+                val other = args.get().filter { arg -> arg.startsWith(RETURN_VALUE_CHECKER) && arg != expected } +
+                    listOfNotNull(
+                        dslMode?.orNull?.toString()
+                            ?.takeIf { it != RETURN_VALUE_CHECKER_MODES[mode.get()] }
+                            ?.let { "returnValueCheckerMode = $it" }
+                    )
                 if (other.isNotEmpty()) {
                     throw GradleException(
                         "$task changes the return value checker fixers sets ($expected): " +
@@ -94,6 +105,13 @@ private fun Project.checkReturnValues() {
         }
     }
 }
+
+// The task's `returnValueCheckerMode` of KGP 2.5, which the extension's `returnValueCheckerMode` and
+// `returnValueCheckerModeForTests` set, and which reaches the compiler apart from its free arguments.
+// Read by name: fixers compiles against the KGP Gradle embeds, which has none before 2.5.
+private fun Task.returnValueCheckerModeDsl(): Provider<*>? =
+    javaClass.methods.firstOrNull { it.name == "getReturnValueCheckerMode" && it.parameterCount == 0 }
+        ?.invoke(this) as? Provider<*>
 
 private fun Project.kotlinCompilations(action: (KotlinCompilation<*>) -> Unit) {
     when (val kotlin = extensions.getByName("kotlin")) {

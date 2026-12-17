@@ -94,6 +94,67 @@ class ReturnValueCheckerIntegrationTest : BaseIntegrationTest() {
     }
 
     @Test
+    fun `should refuse a compilation whose checker KGP's DSL disables`() {
+        writeBuild(plugin = "jvm", testsChecked = null)
+        buildFile.appendText(
+            "\n" + """
+                kotlin {
+                    returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Disabled
+                }
+            """.trimIndent()
+        )
+        writeAnswer(sourceSet = "main")
+        writeIgnoredCall(sourceSet = "main")
+
+        val result = runGradleAndFail("compileKotlin")
+
+        assertThat(result.task(":compileKotlin")?.outcome).isEqualTo(TaskOutcome.FAILED)
+        assertThat(result.output).contains(
+            ":compileKotlin changes the return value checker fixers sets (-Xreturn-value-checker=full): " +
+                "remove returnValueCheckerMode = Disabled."
+        )
+    }
+
+    @Test
+    fun `should refuse a test compilation whose checker KGP's DSL for tests disables`() {
+        writeBuild(plugin = "jvm", testsChecked = null)
+        buildFile.appendText(
+            "\n" + """
+                kotlin {
+                    returnValueCheckerModeForTests = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Disabled
+                }
+            """.trimIndent()
+        )
+        writeAnswer(sourceSet = "main")
+        writeIgnoredCall(sourceSet = "test")
+
+        val result = runGradleAndFail("compileTestKotlin")
+
+        assertThat(result.task(":compileKotlin")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(result.task(":compileTestKotlin")?.outcome).isEqualTo(TaskOutcome.FAILED)
+        assertThat(result.output).contains("remove returnValueCheckerMode = Disabled.")
+    }
+
+    @Test
+    fun `should accept KGP's DSL set to what fixers sets`() {
+        writeBuild(plugin = "jvm", testsChecked = false)
+        buildFile.appendText(
+            "\n" + """
+                kotlin {
+                    returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
+                    returnValueCheckerModeForTests = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Disabled
+                }
+            """.trimIndent()
+        )
+        writeAnswer(sourceSet = "main")
+        writeIgnoredCall(sourceSet = "test")
+
+        val result = runGradle("compileTestKotlin")
+
+        assertThat(result.task(":compileTestKotlin")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+    }
+
+    @Test
     fun `should fail the jvm and js tests that ignore a return value by default`() {
         writeBuild(plugin = "mpp", testsChecked = null)
         writeAnswer(sourceSet = "commonMain")
