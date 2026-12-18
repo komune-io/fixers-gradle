@@ -456,5 +456,69 @@ class TsGenTaskTest {
                 .hasMessageContaining("left.d.mts:$line")
                 .hasMessageContaining("any/* Foo.Companion */")
         }
+
+        @Test
+        fun `should fail on a suspend function the export left as any, the comment spaced`() {
+            // Kotlin/JS 2.4.21 and 2.5.0 write a suspend function type so: a space before the comment.
+            val file = File(dir, "suspend.d.mts")
+            file.writeText(
+                "export declare class Handler {\n" +
+                    "    constructor(asyncFn: any /*Suspend functions are not supported*/);\n}\n"
+            )
+            val cleaning = Kt2Ts(ProjectBuilder.builder().buildFixersRoot()).buildCleaningRegex()
+
+            assertThatThrownBy { cleanProjectDir(dir.absolutePath, cleaning) }
+                .isInstanceOf(GradleException::class.java)
+                .hasMessageContaining("suspend.d.mts:${JSON_DECLARATIONS.lines().size + 1}")
+                .hasMessageContaining("asyncFn: any /*Suspend functions are not supported*/")
+        }
+    }
+
+    /**
+     * `kotlin-2.5.0-probe.d.mts` is the output of Kotlin/JS 2.5.0 (same options) for a module that
+     * exports what each built-in rule exists for: a Kotlin `Any`, `Any?` and `dynamic`, an `Instant`
+     * and an `Instant?` whose NON_EXPORTABLE_TYPE is suppressed, a companion and nested objects.
+     */
+    @Nested
+    inner class Kotlin250DeclarationsTest {
+
+        @TempDir
+        lateinit var dir: File
+
+        private val cleaning = Kt2Ts(ProjectBuilder.builder().buildFixersRoot()).buildCleaningRegex()
+
+        @Test
+        fun `every built-in rule should rewrite the output of Kotlin 2_5_0`() {
+            val file = File(dir, "probe.d.mts")
+            file.writeText(javaClass.getResource("/kt2ts/kotlin-2.5.0-probe.d.mts")!!.readText())
+
+            val applied = dir.cleanTree(cleaning)
+
+            assertThat(applied).containsAll(
+                cleaning.getValue(".d.mts").map { (regex, replacement) -> CleaningRule(".d.mts", regex, replacement) }
+            )
+            assertThat(file.readText()).contains(
+                "at: KtOpaque<\"Instant\">, maybeAt: Nullable<KtOpaque<\"Instant\">>);",
+                "declare function KtSingleton<T>(): T & (abstract new() => object);",
+                "export declare function probeAny(raw: unknown, maybe: Nullable<unknown>): unknown;",
+            )
+        }
+
+        @Test
+        fun `should fail when the emitter writes what a built-in rule rewrites in another form`() {
+            listOf(
+                "    get at(): any /* Instant */;",
+                "    get maybeAt(): Nullable<any> /* Nullable<LocalDate> */;",
+                "    get at(): NonNullable<unknown>/* Instant */;",
+                "declare function KtSingleton<T>(): T & (abstract new () => any);",
+            ).forEach { line ->
+                File(dir, "changed.d.mts").writeText(line + "\n")
+
+                assertThatThrownBy { cleanProjectDir(dir.absolutePath, cleaning) }
+                    .isInstanceOf(GradleException::class.java)
+                    .hasMessageContaining("built-in kt2Ts rule")
+                    .hasMessageContaining("changed.d.mts:${JSON_DECLARATIONS.lines().size}: ${line.trim()}")
+            }
+        }
     }
 }

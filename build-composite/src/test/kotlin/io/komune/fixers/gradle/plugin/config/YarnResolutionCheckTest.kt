@@ -209,6 +209,22 @@ class YarnResolutionCheckTest {
     }
 
     @Test
+    fun `should accept a pin of fixers under a parent the lock does not hold`() {
+        val pins = mapOf("**/karma-webpack/minimatch" to "11.0.15")
+
+        assertThat(yarnResolutionProblems(mapOf("**/karma-webpack/minimatch" to listOf("11.0.15")), lock, fixersPins = pins))
+            .isEmpty()
+    }
+
+    @Test
+    fun `should check a pin of fixers under a parent the lock holds`() {
+        val pins = mapOf("**/mocha/glob" to "14.0.9")
+
+        assertThat(yarnResolutionProblems(mapOf("**/mocha/glob" to listOf("14.0.9")), lock, fixersPins = pins))
+            .singleElement().asString().isEqualTo("**/mocha/glob: the lock does not hold glob at 14.0.9")
+    }
+
+    @Test
     fun `should check a pin of fixers on a package the lock holds`() {
         assertThat(yarnResolutionProblems(mapOf("**/ws" to listOf("8.23.0")), lock, fixersPins = mapOf("**/ws" to "8.23.0")))
             .singleElement().asString().isEqualTo("**/ws: the lock does not hold ws at 8.23.0")
@@ -231,7 +247,14 @@ class YarnResolutionCheckTest {
         val yarn = root.extensions.getByType(org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootExtension::class.java)
         assertThat(yarn.resolutionsProperty.get().associate { it.path to it.includedVersions.toList() })
             .containsAllEntriesOf(FIXERS_YARN_PINS.mapValues { (_, version) -> listOf(version) })
-        assertThat(FIXERS_YARN_PINS.keys).containsExactlyInAnyOrder("**/ws", "**/ajv")
+        assertThat(FIXERS_YARN_PINS.keys).containsExactlyInAnyOrder(
+            "**/ws",
+            "**/ajv",
+            "**/mocha/glob",
+            "**/mocha/minimatch",
+            "**/mocha/diff",
+            "**/mocha/serialize-javascript",
+        )
     }
 
     @Test
@@ -239,6 +262,10 @@ class YarnResolutionCheckTest {
         assertThat(FIXERS_YARN_PINS)
             .containsEntry("**/ws", FixersToolVersions.npmWs)
             .containsEntry("**/ajv", FixersToolVersions.npmAjv)
+            .containsEntry("**/mocha/glob", FixersToolVersions.npmMochaGlob)
+            .containsEntry("**/mocha/minimatch", FixersToolVersions.npmMochaMinimatch)
+            .containsEntry("**/mocha/diff", FixersToolVersions.npmMochaDiff)
+            .containsEntry("**/mocha/serialize-javascript", FixersToolVersions.npmMochaSerializeJavascript)
     }
 
     @Test

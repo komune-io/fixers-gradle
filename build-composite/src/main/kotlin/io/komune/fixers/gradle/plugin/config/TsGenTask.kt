@@ -72,7 +72,9 @@ private fun Kt2TsFiles.writes(path: String): Boolean = when (this) {
 /**
  * Makes this directory the contract `tsGen` writes from the Kotlin/JS output under [source]: the
  * files [committed] keeps, cleaned by [rules], each `package.json` at [Kt2TsFiles.CONTRACT_VERSION],
- * and without its `main` entry under [Kt2TsFiles.DECLARATIONS]: they ship no module for it to name.
+ * without its `main` entry under [Kt2TsFiles.DECLARATIONS]: they ship no module for it to name, and
+ * without a `types` entry that names no file of its package: since 2.5, Kotlin/JS writes no
+ * declarations for a module that exports nothing, but still names them.
  * Fails when one of the [additional] rules, the build's own, changes no file of the contract.
  */
 internal fun File.writeContract(
@@ -105,11 +107,18 @@ internal fun File.writeContract(
         } else {
             versioned
         }
-        file.writeText(written)
+        file.writeText(written.withoutMissingTypes(file.parentFile))
     }
 }
 
 private val packageMain = Regex("""^  "main": "[^"]*",\n""", RegexOption.MULTILINE)
+private val packageTypes = Regex("""^  "types": "([^"]*)",\n""", RegexOption.MULTILINE)
+
+// This `package.json` without its `types` entry when [packageDir] holds no such file.
+private fun String.withoutMissingTypes(packageDir: File): String =
+    packageTypes.replace(this) { types ->
+        if (packageDir.resolve(types.groupValues[1]).isFile) types.value else ""
+    }
 
 // Each NPM package is cleaned alone, so a rule may rightly change none of one package's files;
 // `tsGen` and `checkTsGen`, which see every package, refuse a rule that changes nothing.
@@ -168,11 +177,7 @@ private fun File.cleanFile(suffix: String, changes: List<Pair<Regex, String>>): 
         if (old.containsMatchIn(acc)) applied += CleaningRule(suffix, old, new)
         acc.replace(old, new)
     }
-    val isDeclarations = suffix == DMTS
-    val newContent = if (isDeclarations) cleaned.withUnknownForAny() else cleaned
-    if (isDeclarations) {
-        checkDeclarationsCleaned(newContent)
-    }
+    val newContent = if (suffix == DMTS) finishDeclarations(cleaned) else cleaned
     if (newContent != content) {
         writeText(newContent)
     }
@@ -182,112 +187,3 @@ private fun File.cleanFile(suffix: String, changes: List<Pair<Regex, String>>): 
 private const val DMTS = ".d.mts"
 
 internal const val PACKAGE_JSON = "package.json"
-
-// `any` where a type goes: after `:`, `<`, `,`, `|`, `&`, `(`, `=>` or `extends`; not a name, which
-// `(`, `.` or `:` follows.
-private const val TYPE_POSITION = """(?<=(?:[:<,|&(]|=>|\bextends)\s?)\bany\b(?![\w"(.:?])"""
-private val UNTYPED = Regex(TYPE_POSITION)
-
-// A Kotlin `Any`, or a type the emitter types `any` (KtSingleton, a ktor hook), outside a comment
-// and a string literal type: what the export cannot express is followed by its Kotlin name.
-private val ANY = Regex("""$TYPE_POSITION(?!/\*)""")
-
-// `any` lets every value through: a Kotlin `Any` is typed `unknown`, which TypeScript makes callers narrow.
-private fun String.withUnknownForAny(): String {
-    val comments = COMMENT.findAll(this).map { it.range }.toList()
-    return ANY.replace(this) { match -> if (comments.any { match.range.first in it }) match.value else "unknown" }
-}
-private val COMMENT = Regex("""/\*[\s\S]*?\*/""")
-
-// Fails when a type is left `any`, which lets every value through. Every task that cleans
-// declarations runs it: `tsGen`, `checkTsGen`, and `npmTsGen` before an NPM publication.
-private fun File.checkDeclarationsCleaned(content: String) {
-    val code = COMMENT.replace(content) { comment -> comment.value.replace(Regex("[^\n]"), " ") }
-    val lines = content.lines()
-    val untyped = code.lineSequence().withIndex()
-        .filter { (_, line) -> UNTYPED.containsMatchIn(line) }
-        .map { (index, _) -> "$path:${index + 1}: ${lines[index].trim()}" }
-        .toList()
-    if (untyped.isNotEmpty()) {
-        throw GradleException(
-            "The declarations type as any what the JS export cannot express; export the type, or stop "
-                + "exporting the declaration and write its JS form in jsMain:\n" + untyped.joinToString("\n")
-        )
-    }
-}
-
-// The exported types describe the Kotlin objects, which is what the compiled module takes and
-// returns: a `KtList`, a `bigint`, an enum instance, `T | null | undefined`. The emitter writes them
-// so, and the rules leave them so. What the JSON of a type is, `Json<T>` says.
-private fun dmtsCleaning(): List<Pair<Regex, String>> = listOf(
-    // Written first, once: `npmTsGen` cleans a package in place, and may clean it twice.
-    Regex("""\A(?![\s\S]*^export type Json<T> =)""", RegexOption.MULTILINE) to
-        Regex.escapeReplacement(JSON_DECLARATIONS),
-    // kotlinx-datetime and kotlin.time values reach the export only where a build suppresses
-    // NON_EXPORTABLE_TYPE: opaque to TypeScript, named so that `Json` sends them as strings.
-    Regex("""Nullable<any>/\* Nullable<(Instant|LocalDate)> \*/""") to "Nullable<KtOpaque<\"$1\">>",
-    Regex("""any/\* (Instant|LocalDate) \*/""") to "KtOpaque<\"$1\">",
-    // A companion `extends KtSingleton<…>()`, and TypeScript extends an object type only (TS2509).
-    Regex("""(declare function KtSingleton<T>\(\): T & \(abstract new\(\) => )any\)""") to "$1object)",
-)
-
-/**
- * What `tsGen` writes at the head of every `.d.mts`. Each one declares the whole program of its
- * package, so this is the one copy its readers see; two packages' copies agree, since `Json` matches
- * the Kotlin types by their members, never by the brand the emitter gives each copy.
- */
-internal val JSON_DECLARATIONS = """
-    /** A Kotlin value the export cannot express, such as an `Instant`: opaque to TypeScript. */
-    export declare interface KtOpaque<N extends string> {
-        readonly __kotlinOpaque: N;
-        readonly __doNotUseOrImplementIt: {
-            readonly "kotlin.Opaque": unique symbol;
-        };
-    }
-    /**
-     * The JSON a Kotlin value of type `T` is sent as: a list or a set is an array, a map an object
-     * (whose keys are optional when they are an enum's names), a `Long` a number, an enum its name,
-     * an opaque value a string, and a nullable property may be absent. The exported types describe
-     * the Kotlin objects; a body read from or written to the wire is a `Json<T>`, and the compiled
-     * code accepts none: an instance of an exported class that implements an exported interface, or
-     * of a data class, is refused at any depth.
-     *
-     * What it does not say: a sealed or polymorphic type carries no discriminant here, so a
-     * serializer's `type` field is not typed. A nullable property may be absent: F2's Kotlin client
-     * omits nulls (`explicitNulls = false`), Jackson and a default kotlinx `Json` write `null`. A
-     * reader that requires the property refuses the JSON that omits it: a default kotlinx `Json`
-     * does, Jackson and F2's `Json` read it as `null`. An instance of a class that is neither of the
-     * two above is not told apart from a plain object, and a `Long` beyond 2^53 loses its precision
-     * as a JavaScript number.
-     *
-     * These types require `strictNullChecks`: without it, `null` extends every property's type, so
-     * every property of a `Json<T>` is optional.
-     */
-    export type Json<T> =
-        T extends { asJsReadonlyArrayView(): ReadonlyArray<infer E> } ? Json<E>[]
-        : T extends { asJsReadonlySetView(): ReadonlySet<infer E> } ? Json<E>[]
-        : T extends { asJsReadonlyMapView(): ReadonlyMap<infer K, infer V> } ? JsonMap<JsonKey<K>, Json<V>>
-        : T extends { readonly __kotlinOpaque: string } ? string
-        : T extends bigint ? number
-        : T extends string | number | boolean | null | undefined ? T
-        : T extends { readonly name: infer N extends string; readonly ordinal: infer O extends number }
-            ? string extends N ? JsonObject<T> : number extends O ? JsonObject<T> : N
-        : T extends ReadonlyArray<infer E> ? Json<E>[]
-        : T extends (...args: never[]) => unknown ? never
-        : T extends object ? JsonObject<T>
-        : T;
-    type JsonKey<K> = Json<K> extends string | number ? Json<K> : string;
-    // A map holds the entries it has: keys out of a finite set, such as an enum's names, are optional.
-    type JsonMap<K extends string | number, V> =
-        string extends K ? Record<string, V> : number extends K ? Record<number, V> : { [P in K]?: V };
-    type JsonField<T, P extends keyof T> =
-        P extends "__doNotUseOrImplementIt" ? never : T[P] extends (...args: never[]) => unknown ? never : P;
-    type JsonFields<T> = { [P in keyof T]-?: JsonField<T, P> }[keyof T];
-    type JsonOptional<T> = {
-        [P in JsonFields<T>]-?: null extends T[P] ? P : undefined extends T[P] ? P : never
-    }[JsonFields<T>];
-    // What a Kotlin object has and JSON never does: the brand of an exported interface, the members of a data class.
-    type JsonObject<T> =
-        { [P in Exclude<JsonFields<T>, JsonOptional<T>>]: Json<T[P]> } & { [P in JsonOptional<T>]?: Json<T[P]> }
-        & { readonly [P in "__doNotUseOrImplementIt" | Exclude<"equals" | "hashCode", JsonFields<T>>]?: never };
-""".trimIndent() + "\n"

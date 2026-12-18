@@ -39,7 +39,7 @@ class SettingsAndConfigIntegrationTest : BaseIntegrationTest() {
 
         val result = runGradleAndFail("checkYarnResolutions")
 
-        assertThat(result.output).contains("no yarn.lock to check **/ws, **/ajv against")
+        assertThat(result.output).contains("no yarn.lock to check **/ws, **/ajv, **/mocha/glob")
     }
 
     @Test

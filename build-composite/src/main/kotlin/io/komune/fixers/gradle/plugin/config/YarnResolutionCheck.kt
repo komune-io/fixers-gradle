@@ -18,12 +18,15 @@ import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootExtension
 internal val FIXERS_YARN_PINS: Map<String, String> = mapOf(
     "**/ws" to FixersToolVersions.npmWs,
     "**/ajv" to FixersToolVersions.npmAjv,
+    "**/mocha/glob" to FixersToolVersions.npmMochaGlob,
+    "**/mocha/minimatch" to FixersToolVersions.npmMochaMinimatch,
+    "**/mocha/diff" to FixersToolVersions.npmMochaDiff,
+    "**/mocha/serialize-javascript" to FixersToolVersions.npmMochaSerializeJavascript,
 )
 
 internal const val YARN_RESOLUTION_CHECK_TASK = "checkYarnResolutions"
 
 private const val ANY_DEPTH = "**/"
-private const val NPM_ALIAS = "npm:"
 
 private val EXACT_VERSION = Regex("""\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?""")
 
@@ -101,7 +104,8 @@ private fun readJson(file: File): Map<*, *> = try {
  * must hold the package at the forced version. The workspaces (the Kotlin/JS modules) have no
  * entry in the lock: an unparented path is also depended on when one of [workspaces], what the
  * workspaces ask for, names the package. A path of [fixersPins] is the build's to leave alone: a
- * resolution of its own there is refused, and the pin passes when the lock does not hold its package.
+ * resolution of its own there is refused, and the pin passes when the lock does not hold its package,
+ * or the parent its path names.
  */
 internal fun yarnResolutionProblems(
     resolutions: Map<String, List<String>>,
@@ -130,10 +134,8 @@ internal fun yarnResolutionProblems(
                 when {
                     pinned != null && path in declared ->
                         "$path: fixers already forces $pkg to $pinned; remove this resolution"
-                    // A pin of fixers holds for every build: in one that does not need the package, the
-                    // lock holds it only at the spec yarn adds for the resolution.
-                    pinned != null && entries.filter { it.isOf(pkg) }.flatMap { it.specs }
-                        .all { !it.isOf(pkg) || it == Spec(name = pkg, range = pinned) } -> null
+                    // A pin of fixers holds for every build, also those that do not need it.
+                    pinned != null && isUnneeded(path = path, pinned = pinned, entries = entries) -> null
                     !path.startsWith(ANY_DEPTH) ->
                         "$path: not scoped with $ANY_DEPTH, so it either misses its target or hits every tree"
                     version == null -> "$path: forces ${versions.joinToString(" ")}, not one exact version"
@@ -142,6 +144,17 @@ internal fun yarnResolutionProblems(
             }
         }
     }
+}
+
+// For a pin of fixers: whether the lock holds no parent its [path] names, or its package only at
+// the spec yarn adds for the resolution, [pinned].
+private fun isUnneeded(path: String, pinned: String, entries: List<LockEntry>): Boolean {
+    val names = packageNames(path.removePrefix(ANY_DEPTH))
+    val pkg = names.last()
+    val parent = names.getOrNull(names.size - 2)
+    val isParentMissing = parent != null && entries.none { it.isOf(parent) }
+    return isParentMissing || entries.filter { it.isOf(pkg) }.flatMap { it.specs }
+        .all { !it.isOf(pkg) || it == Spec(name = pkg, range = pinned) }
 }
 
 private fun lockProblem(path: String, version: String, entries: List<LockEntry>, requested: Set<Spec>): String? {
@@ -184,78 +197,5 @@ private fun unrequestedProblem(
     } else {
         "$path: the lock holds ${unrequested.joinToString { "${it.name}@${it.range}" }}, " +
             "which neither a lock entry nor a workspace asks for"
-    }
-}
-
-
-// The package installed: the alias target for `npm:other@range`, else [Spec.name].
-private val Spec.target: String
-    get() = if (range.startsWith(NPM_ALIAS)) spec(range.removePrefix(NPM_ALIAS)).name else name
-
-private fun Spec.isOf(pkg: String) = name == pkg || target == pkg
-
-/** One block of the lock: every spec its header lists, the version they resolve to, its dependencies. */
-private class LockEntry(val specs: Set<Spec>, val version: String?, val dependencies: Set<Spec>) {
-    fun isOf(pkg: String) = specs.any { it.isOf(pkg) }
-}
-
-// Splits `a/@scope/b/c` into `[a, @scope/b, c]`.
-private fun packageNames(path: String): List<String> {
-    val names = mutableListOf<String>()
-    val segments = path.split("/").iterator()
-    while (segments.hasNext()) {
-        val segment = segments.next()
-        names += if (segment.startsWith("@") && segments.hasNext()) "$segment/${segments.next()}" else segment
-    }
-    return names
-}
-
-private fun parseYarnLock(lock: String): List<LockEntry> {
-    val entries = mutableListOf<LockEntry>()
-    var specs = emptySet<Spec>()
-    var version: String? = null
-    val dependencies = mutableSetOf<Spec>()
-    var isInDependencies = false
-    fun flush() {
-        if (specs.isNotEmpty()) entries += LockEntry(specs, version, dependencies.toSet())
-    }
-    lock.lineSequence().forEach { line ->
-        when {
-            line.isBlank() || line.startsWith("#") -> {
-                // Blank lines and comments carry nothing.
-            }
-            !line.startsWith(" ") -> {
-                flush()
-                specs = line.trim().removeSuffix(":").split(",").mapTo(mutableSetOf()) { spec(it.trim()) }
-                version = null
-                dependencies.clear()
-                isInDependencies = false
-            }
-            line.startsWith("    ") && isInDependencies -> {
-                val field = line.trim()
-                dependencies += Spec(
-                    name = field.substringBefore(" ").trim('"'),
-                    range = field.substringAfter(" ").trim('"'),
-                )
-            }
-            else -> {
-                val field = line.trim()
-                isInDependencies = field == "dependencies:" || field == "optionalDependencies:"
-                if (field.startsWith("version ")) version = field.removePrefix("version ").trim('"')
-            }
-        }
-    }
-    flush()
-    return entries
-}
-
-// `"@scope/name@^1.0.0"` or `name@1.0.0` to its package name and range.
-private fun spec(spec: String): Spec {
-    val unquoted = spec.trim('"')
-    val at = unquoted.indexOf('@', startIndex = 1)
-    return if (at < 0) {
-        Spec(name = unquoted, range = "")
-    } else {
-        Spec(name = unquoted.substring(startIndex = 0, endIndex = at), range = unquoted.substring(startIndex = at + 1))
     }
 }
