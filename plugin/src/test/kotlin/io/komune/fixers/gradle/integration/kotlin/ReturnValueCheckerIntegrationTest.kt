@@ -136,6 +136,26 @@ class ReturnValueCheckerIntegrationTest : BaseIntegrationTest() {
     }
 
     @Test
+    fun `should name the DSL property a test compilation falls back to when the one for tests is unset`() {
+        writeBuild(plugin = "jvm", testsChecked = false)
+        buildFile.appendText(
+            "\n" + """
+                kotlin {
+                    returnValueCheckerMode = org.jetbrains.kotlin.gradle.dsl.ReturnValueCheckerMode.Full
+                }
+            """.trimIndent()
+        )
+        writeAnswer(sourceSet = "main")
+        writeIgnoredCall(sourceSet = "test")
+
+        val result = runGradleAndFail("compileTestKotlin")
+
+        assertThat(result.task(":compileKotlin")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
+        assertThat(result.task(":compileTestKotlin")?.outcome).isEqualTo(TaskOutcome.FAILED)
+        assertThat(result.output).contains("remove returnValueCheckerMode = Full.")
+    }
+
+    @Test
     fun `should accept KGP's DSL set to what fixers sets`() {
         writeBuild(plugin = "jvm", testsChecked = false)
         buildFile.appendText(
