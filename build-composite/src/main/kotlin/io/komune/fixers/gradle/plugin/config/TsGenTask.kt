@@ -122,9 +122,22 @@ private fun String.withoutMissingTypes(packageDir: File): String =
 
 // Each NPM package is cleaned alone, so a rule may rightly change none of one package's files;
 // `tsGen` and `checkTsGen`, which see every package, refuse a rule that changes nothing.
+// Its `package.json` loses a `types` entry that names no file of the package, as `tsGen` does.
 fun cleanProjectDir(folder: String, cleaning: Map<String, List<Pair<Regex, String>>>) {
-    File(folder).listFiles()?.forEach { file ->
+    val packageDir = File(folder)
+    packageDir.listFiles()?.forEach { file ->
         file.cleanFile(cleaning)
+    }
+    packageDir.resolve(PACKAGE_JSON).dropMissingTypes()
+}
+
+// Rewrites this `package.json`, when there is one, without a `types` entry its package lacks.
+private fun File.dropMissingTypes() {
+    if (!isFile) return
+    val content = readText()
+    val written = content.withoutMissingTypes(parentFile)
+    if (written != content) {
+        writeText(written)
     }
 }
 

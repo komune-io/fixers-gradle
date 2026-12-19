@@ -86,6 +86,10 @@ private fun Project.checkReturnValues() {
             val args = compilerOptions.freeCompilerArgs
             args.add(mode.map { value -> RETURN_VALUE_CHECKER + value })
             val dslMode = returnValueCheckerModeDsl()
+            // The extension's property that set it: KGP feeds a test compilation from the one for tests.
+            val dslProperty = testCompilation.map { test ->
+                if (test) "returnValueCheckerModeForTests" else "returnValueCheckerMode"
+            }
             val task = path
             doFirst {
                 val expected = RETURN_VALUE_CHECKER + mode.get()
@@ -93,7 +97,7 @@ private fun Project.checkReturnValues() {
                     listOfNotNull(
                         dslMode?.orNull?.toString()
                             ?.takeIf { it != RETURN_VALUE_CHECKER_MODES[mode.get()] }
-                            ?.let { "returnValueCheckerMode = $it" }
+                            ?.let { "${dslProperty.get()} = $it" }
                     )
                 if (other.isNotEmpty()) {
                     throw GradleException(

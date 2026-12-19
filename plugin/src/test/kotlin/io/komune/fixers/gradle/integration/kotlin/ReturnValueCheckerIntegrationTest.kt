@@ -132,7 +132,7 @@ class ReturnValueCheckerIntegrationTest : BaseIntegrationTest() {
 
         assertThat(result.task(":compileKotlin")?.outcome).isEqualTo(TaskOutcome.SUCCESS)
         assertThat(result.task(":compileTestKotlin")?.outcome).isEqualTo(TaskOutcome.FAILED)
-        assertThat(result.output).contains("remove returnValueCheckerMode = Disabled.")
+        assertThat(result.output).contains("remove returnValueCheckerModeForTests = Disabled.")
     }
 
     @Test
