@@ -86,19 +86,11 @@ private fun Project.checkReturnValues() {
             val args = compilerOptions.freeCompilerArgs
             args.add(mode.map { value -> RETURN_VALUE_CHECKER + value })
             val dslMode = returnValueCheckerModeDsl()
-            // The extension's property that set it: KGP feeds a test compilation from the one for tests.
-            val dslProperty = testCompilation.map { test ->
-                if (test) "returnValueCheckerModeForTests" else "returnValueCheckerMode"
-            }
             val task = path
             doFirst {
                 val expected = RETURN_VALUE_CHECKER + mode.get()
                 val other = args.get().filter { arg -> arg.startsWith(RETURN_VALUE_CHECKER) && arg != expected } +
-                    listOfNotNull(
-                        dslMode?.orNull?.toString()
-                            ?.takeIf { it != RETURN_VALUE_CHECKER_MODES[mode.get()] }
-                            ?.let { "${dslProperty.get()} = $it" }
-                    )
+                    listOfNotNull(dslMode?.orNull?.otherThan(mode.get(), test = testCompilation.get()))
                 if (other.isNotEmpty()) {
                     throw GradleException(
                         "$task changes the return value checker fixers sets ($expected): " +
@@ -108,6 +100,15 @@ private fun Project.checkReturnValues() {
             }
         }
     }
+}
+
+// This KGP mode as the extension's property that set it, when it is not the one of fixers' [mode]: KGP
+// feeds a test compilation from `returnValueCheckerModeForTests`.
+private fun Any.otherThan(mode: String, test: Boolean): String? {
+    val value = toString()
+    if (value == RETURN_VALUE_CHECKER_MODES[mode]) return null
+    val property = if (test) "returnValueCheckerModeForTests" else "returnValueCheckerMode"
+    return "$property = $value"
 }
 
 // The task's `returnValueCheckerMode` of KGP 2.5, which the extension's `returnValueCheckerMode` and
